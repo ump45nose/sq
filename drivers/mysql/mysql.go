@@ -707,7 +707,7 @@ func (d *driveri) doOpen(ctx context.Context, src *source.Source) (db *sql.DB, t
 		return nil, false, errw(err)
 	}
 
-	db = sql.OpenDB(connector)
+	db = sql.OpenDB(newCancelConnector(connector, d.log))
 	driver.ConfigureDB(ctx, db, src.Options)
 	return db, tinyInt1IsBool, nil
 }

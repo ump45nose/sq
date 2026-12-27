@@ -19,6 +19,7 @@ import (
 	"github.com/neilotoole/sq/libsq"
 	"github.com/neilotoole/sq/libsq/ast"
 	"github.com/neilotoole/sq/libsq/core/errz"
+	"github.com/neilotoole/sq/libsq/driver"
 	"github.com/neilotoole/sq/testh"
 	"github.com/neilotoole/sq/testh/sakila"
 )
@@ -200,6 +201,20 @@ func TestPrintError_HumanReadable_EndToEnd(t *testing.T) {
 func TestHumanizeError_ContextPrecedence(t *testing.T) {
 	err := errz.WithHuman(errz.Err(context.Canceled), "@x: confident domain diagnosis")
 	require.Equal(t, "canceled", cli.HumanizeError(err).Error())
+}
+
+func TestHumanizeError_ExecStopError(t *testing.T) {
+	stopErr := &driver.ExecStopError{
+		CancelErr: context.Canceled,
+		StopErr:   errz.New("KILL QUERY 42: access denied"),
+	}
+	err := errz.Wrap(stopErr, "SQL stmt against @my failed")
+
+	got := cli.HumanizeError(err).Error()
+	require.Contains(t, got, "canceled, but sq could not confirm that the database stopped the statement")
+	require.Contains(t, got, "it may still be running and may apply its changes")
+	require.Contains(t, got, "KILL QUERY 42: access denied")
+	require.NotEqual(t, "canceled", got)
 }
 
 func TestIsStdoutBrokenPipe(t *testing.T) {

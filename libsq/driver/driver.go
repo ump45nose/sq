@@ -277,6 +277,31 @@ type SQLDriver interface {
 	DBSemver(ctx context.Context, db sqlz.DB) (string, error)
 }
 
+// ExecStopError reports that a statement was canceled, but its driver could
+// not confirm that the database stopped it. For example, MySQL's KILL QUERY
+// can fail if the server refuses it. The statement may still be running and,
+// for a write, may still apply its changes.
+type ExecStopError struct {
+	// CancelErr is the context error that canceled the statement.
+	CancelErr error
+	// StopErr is the error stopping the statement on the database.
+	StopErr error
+}
+
+// Error implements error.
+func (e *ExecStopError) Error() string {
+	return fmt.Sprintf("failed to stop statement after cancellation: %v", e.StopErr)
+}
+
+// Unwrap returns the errors that canceled and failed to stop the statement.
+func (e *ExecStopError) Unwrap() []error { return []error{e.CancelErr, e.StopErr} }
+
+// HumanError implements [errz.HumanReadable].
+func (e *ExecStopError) HumanError() string {
+	return "canceled, but sq could not confirm that the database stopped the statement; " +
+		"it may still be running and may apply its changes: " + e.StopErr.Error()
+}
+
 // ExecErrClass classifies the error of a batch insert's statement
 // execution, by what it says about the batch's rows. See
 // ExecErrClassifier.

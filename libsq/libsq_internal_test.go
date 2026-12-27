@@ -74,6 +74,51 @@ func (startQueryGrip) Source() *source.Source {
 	return &source.Source{Handle: "@test"}
 }
 
+func TestExecSQL_KeepsStopErrorOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	stopErr := &driver.ExecStopError{
+		CancelErr: context.Canceled,
+		StopErr:   errz.New("KILL QUERY 42: access denied"),
+	}
+	db := cancelingExecDB{cancel: cancel, err: stopErr}
+
+	_, err := ExecSQL(ctx, execStopGrip{}, db, "INSERT INTO t SELECT SLEEP(5)")
+	require.ErrorIs(t, err, context.Canceled)
+	got, ok := errors.AsType[*driver.ExecStopError](err)
+	require.True(t, ok, "want *driver.ExecStopError, got: %T", err)
+	require.Same(t, stopErr, got)
+}
+
+type cancelingExecDB struct {
+	sqlz.DB
+	cancel context.CancelFunc
+	err    error
+}
+
+func (db cancelingExecDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	db.cancel()
+	return nil, db.err
+}
+
+type execStopGrip struct {
+	driver.Grip
+}
+
+func (execStopGrip) Source() *source.Source { return &source.Source{Handle: "@test"} }
+func (execStopGrip) SQLDriver() driver.SQLDriver {
+	return execStopDriver{}
+}
+
+type execStopDriver struct {
+	driver.SQLDriver
+}
+
+func (execStopDriver) ErrWrapFunc() func(error) error {
+	return func(err error) error { return errz.Err(err) }
+}
+
 func TestStopQuery(t *testing.T) {
 	queryErr := errors.New("query failed")
 	writerErr := errors.New("write failed")

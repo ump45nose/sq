@@ -26,6 +26,7 @@ import (
 	"github.com/neilotoole/sq/libsq/core/lg"
 	"github.com/neilotoole/sq/libsq/core/lg/lga"
 	"github.com/neilotoole/sq/libsq/core/options"
+	"github.com/neilotoole/sq/libsq/driver"
 )
 
 // PrintError is the centralized function for printing
@@ -166,6 +167,13 @@ func panicOn(err error) {
 func humanizeError(err error) error {
 	if err == nil {
 		return nil
+	}
+
+	if stopErr, ok := errors.AsType[*driver.ExecStopError](err); ok {
+		if pwe, ok := errors.AsType[*libsq.PartialWriteError](err); ok {
+			return errz.New(pwe.Report() + ": " + stopErr.HumanError())
+		}
+		return errz.New(stopErr.HumanError())
 	}
 
 	switch {

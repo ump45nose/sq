@@ -331,8 +331,12 @@ func ExecSQL(ctx context.Context, grip driver.Grip, db sqlz.DB,
 		select {
 		case <-ctx.Done():
 			// If the context was canceled, it's probably more accurate
-			// to just return the context error.
+			// to just return the context error. Keep a stop failure,
+			// because the statement may still be running and writing.
 			log.Debug("Error received, but context was done", lga.Err, err)
+			if stopErr, ok := errors.AsType[*driver.ExecStopError](err); ok {
+				return 0, stopErr
+			}
 			return 0, ctx.Err()
 		default:
 			return 0, err
